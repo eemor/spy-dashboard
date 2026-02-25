@@ -1,1 +1,824 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>SPY 1-Min Premium / Discount Monitor</title>
+  <style>
+    :root {
+      --bg: #070b12;
+      --panel: rgba(17, 24, 39, 0.72);
+      --panel-2: rgba(10, 14, 24, 0.72);
+      --text: #eaf2ff;
+      --muted: #a7b4cc;
+      --good: #1fd28a;
+      --bad: #ff5d78;
+      --warn: #ffd166;
+      --line: rgba(255, 255, 255, 0.08);
+      --shadow: 0 12px 40px rgba(0, 0, 0, 0.35);
+      --radius-xl: 24px;
+      --radius-lg: 16px;
+      --radius-md: 12px;
+      --font: Inter, ui-sans-serif, system-ui, -apple-system, Segoe UI, Roboto, Helvetica, Arial, sans-serif;
+      --accent-glow: rgba(88, 166, 255, 0.22);
+      --shake-ms: 420ms;
+    }
+
+    * { box-sizing: border-box; }
+    html, body {
+      margin: 0;
+      background: radial-gradient(circle at 20% 10%, rgba(88,166,255,.14), transparent 40%),
+                  radial-gradient(circle at 80% 80%, rgba(31,210,138,.10), transparent 35%),
+                  radial-gradient(circle at 70% 20%, rgba(255,93,120,.10), transparent 35%),
+                  var(--bg);
+      color: var(--text);
+      font-family: var(--font);
+      height: 100%;
+    }
+
+    .wrap {
+      min-height: 100dvh;
+      display: grid;
+      place-items: center;
+      padding: 18px;
+    }
+
+    .dashboard {
+      width: min(1200px, 100%);
+      display: grid;
+      grid-template-columns: 1.1fr 0.9fr;
+      gap: 16px;
+    }
+
+    .card {
+      background: linear-gradient(180deg, var(--panel), var(--panel-2));
+      border: 1px solid var(--line);
+      border-radius: var(--radius-xl);
+      box-shadow: var(--shadow);
+      backdrop-filter: blur(10px);
+      -webkit-backdrop-filter: blur(10px);
+    }
+
+    .chart-card {
+      padding: 14px;
+      min-height: 520px;
+      display: grid;
+      grid-template-rows: auto 1fr;
+      gap: 10px;
+    }
+
+    .chart-top {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+      flex-wrap: wrap;
+      padding: 4px 6px;
+    }
+
+    .brand {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+    }
+
+    .dot {
+      width: 12px;
+      height: 12px;
+      border-radius: 999px;
+      background: #58a6ff;
+      box-shadow: 0 0 0 6px rgba(88, 166, 255, 0.12);
+    }
+
+    .title {
+      font-weight: 700;
+      font-size: 1rem;
+      letter-spacing: 0.01em;
+    }
+
+    .subtitle {
+      color: var(--muted);
+      font-size: 0.9rem;
+    }
+
+    .pill {
+      border: 1px solid var(--line);
+      background: rgba(255,255,255,.02);
+      color: var(--muted);
+      border-radius: 999px;
+      padding: 8px 12px;
+      font-size: 0.85rem;
+      display: inline-flex;
+      align-items: center;
+      gap: 8px;
+    }
+
+    .live-led {
+      width: 8px;
+      height: 8px;
+      border-radius: 999px;
+      background: var(--good);
+      box-shadow: 0 0 0 6px rgba(31,210,138,.10);
+      animation: pulse 1.6s infinite ease-in-out;
+    }
+    @keyframes pulse {
+      0%,100% { transform: scale(1); opacity: 0.85; }
+      50% { transform: scale(1.2); opacity: 1; }
+    }
+
+    #chart {
+      width: 100%;
+      height: 100%;
+      min-height: 430px;
+      border-radius: 18px;
+      border: 1px solid rgba(255,255,255,0.06);
+      overflow: hidden;
+      background: rgba(255,255,255,0.01);
+      position: relative;
+    }
+
+    .chart-fallback {
+      position: absolute;
+      inset: 0;
+      display: none;
+      align-items: center;
+      justify-content: center;
+      text-align: center;
+      padding: 16px;
+      color: var(--muted);
+      font-size: 0.95rem;
+      line-height: 1.4;
+      background: rgba(0,0,0,0.12);
+    }
+
+    .side {
+      display: grid;
+      grid-template-rows: auto auto auto 1fr;
+      gap: 12px;
+      min-height: 520px;
+    }
+
+    .hero {
+      padding: 16px;
+      position: relative;
+      overflow: hidden;
+    }
+
+    .hero::after {
+      content: "";
+      position: absolute;
+      inset: auto -30px -50px auto;
+      width: 200px;
+      height: 200px;
+      background: radial-gradient(circle, var(--accent-glow), transparent 68%);
+      pointer-events: none;
+    }
+
+    .hero h1 {
+      margin: 0;
+      font-size: clamp(1.25rem, 2vw, 1.55rem);
+      line-height: 1.2;
+      letter-spacing: 0.01em;
+    }
+
+    .hero p {
+      margin: 8px 0 0;
+      color: var(--muted);
+      font-size: 0.95rem;
+      line-height: 1.4;
+    }
+
+    .price-box {
+      padding: 16px;
+      display: grid;
+      gap: 12px;
+      align-content: start;
+      transition: box-shadow 180ms ease, border-color 180ms ease;
+    }
+
+    .price-row {
+      display: flex;
+      align-items: baseline;
+      justify-content: space-between;
+      gap: 12px;
+      flex-wrap: wrap;
+    }
+
+    .price {
+      font-size: clamp(2.1rem, 4vw, 3.1rem);
+      font-weight: 800;
+      letter-spacing: -0.02em;
+      line-height: 1;
+      color: var(--text);
+      transition: color 180ms ease, text-shadow 180ms ease, transform 160ms ease;
+      text-shadow: 0 0 0 transparent;
+      transform-origin: center;
+    }
+
+    .price.shake {
+      animation: shake var(--shake-ms) linear infinite;
+    }
+
+    @keyframes shake {
+      0% { transform: translateX(0) rotate(0deg); }
+      20% { transform: translateX(-1px) rotate(-0.2deg); }
+      40% { transform: translateX(1px) rotate(0.2deg); }
+      60% { transform: translateX(-1px) rotate(0deg); }
+      80% { transform: translateX(1px) rotate(-0.15deg); }
+      100% { transform: translateX(0) rotate(0deg); }
+    }
+
+    .badge {
+      border-radius: 999px;
+      padding: 8px 12px;
+      font-weight: 700;
+      font-size: 0.9rem;
+      border: 1px solid var(--line);
+      background: rgba(255,255,255,.02);
+      color: var(--muted);
+      white-space: nowrap;
+    }
+
+    .metrics {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 10px;
+    }
+
+    .metric {
+      border: 1px solid var(--line);
+      border-radius: var(--radius-md);
+      padding: 12px;
+      background: rgba(255,255,255,.02);
+    }
+
+    .metric .label {
+      color: var(--muted);
+      font-size: 0.85rem;
+      margin-bottom: 4px;
+    }
+
+    .metric .value {
+      font-weight: 700;
+      font-size: 1.08rem;
+      letter-spacing: 0.01em;
+    }
+
+    .meter-card {
+      padding: 16px;
+      display: grid;
+      gap: 12px;
+    }
+
+    .meter-title {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+      flex-wrap: wrap;
+    }
+
+    .meter {
+      position: relative;
+      height: 16px;
+      border-radius: 999px;
+      border: 1px solid var(--line);
+      background: linear-gradient(90deg,
+        rgba(31,210,138,.3) 0%,
+        rgba(31,210,138,.6) 18%,
+        rgba(255,255,255,.10) 50%,
+        rgba(255,93,120,.6) 82%,
+        rgba(255,93,120,.3) 100%);
+      overflow: hidden;
+    }
+
+    .needle {
+      position: absolute;
+      top: -6px;
+      width: 3px;
+      height: 28px;
+      background: #fff;
+      border-radius: 2px;
+      left: 50%;
+      transform: translateX(-50%);
+      box-shadow: 0 0 0 3px rgba(255,255,255,0.15);
+      transition: left 180ms linear;
+    }
+
+    .meter-labels {
+      display: flex;
+      justify-content: space-between;
+      color: var(--muted);
+      font-size: 0.82rem;
+    }
+
+    .status-card {
+      padding: 14px 16px;
+      display: grid;
+      gap: 8px;
+      align-content: start;
+    }
+
+    .status-row {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+      font-size: 0.92rem;
+    }
+
+    .status-row .key { color: var(--muted); }
+    .status-row .val { color: var(--text); font-weight: 600; text-align: right; }
+
+    .footer-note {
+      color: var(--muted);
+      font-size: 0.82rem;
+      line-height: 1.35;
+      border-top: 1px solid var(--line);
+      padding-top: 8px;
+      margin-top: 4px;
+    }
+
+    .positive-glow {
+      border-color: rgba(31,210,138,.35);
+      box-shadow: inset 0 0 0 1px rgba(31,210,138,.08), 0 8px 32px rgba(31,210,138,.10);
+    }
+
+    .negative-glow {
+      border-color: rgba(255,93,120,.35);
+      box-shadow: inset 0 0 0 1px rgba(255,93,120,.08), 0 8px 32px rgba(255,93,120,.10);
+    }
+
+    .neutral-glow {
+      border-color: rgba(255,255,255,.08);
+      box-shadow: none;
+    }
+
+    .value-good { color: var(--good); text-shadow: 0 0 18px rgba(31,210,138,.18); }
+    .value-bad { color: var(--bad); text-shadow: 0 0 18px rgba(255,93,120,.18); }
+    .value-neutral { color: var(--text); text-shadow: none; }
+
+    .small { font-size: 0.82rem; color: var(--muted); }
+
+    @media (max-width: 980px) {
+      .dashboard { grid-template-columns: 1fr; }
+      .chart-card, .side { min-height: unset; }
+      #chart { min-height: 340px; }
+      .hero h1 { font-size: 1.2rem; }
+    }
+
+    @media (max-width: 560px) {
+      .metrics { grid-template-columns: 1fr; }
+      .chart-top { align-items: flex-start; }
+      .price { font-size: 2.2rem; }
+      .badge { font-size: 0.86rem; }
+    }
+  </style>
+</head>
+<body>
+  <div class="wrap">
+    <main class="dashboard" aria-label="SPY premium discount monitor dashboard">
+      <section class="card chart-card" aria-label="SPY 1-minute chart">
+        <div class="chart-top">
+          <div class="brand">
+            <div class="dot" aria-hidden="true"></div>
+            <div>
+              <div class="title">SPY · 1-Minute Premium / Discount Monitor</div>
+              <div class="subtitle">High-contrast, senior-friendly, real-time visual bias</div>
+            </div>
+          </div>
+          <div class="pill" id="livePill"><span class="live-led"></span> Live · <span id="marketStateText">Checking market…</span></div>
+        </div>
+        <div id="chart" role="img" aria-label="Real-time SPY one-minute line chart">
+          <div id="chartFallback" class="chart-fallback"></div>
+        </div>
+      </section>
+
+      <aside class="side" aria-label="SPY status panel">
+        <section class="card hero">
+          <h1>Premium turns red · Discount turns green</h1>
+          <p>When price nears the <strong>premium zone top</strong> or <strong>discount zone bottom</strong>, the current price starts to shake so it is obvious at a glance.</p>
+        </section>
+
+        <section class="card price-box neutral-glow" id="priceBox">
+          <div class="price-row">
+            <div id="currentPrice" class="price value-neutral" aria-live="polite">--.--</div>
+            <div id="zoneBadge" class="badge">Loading…</div>
+          </div>
+          <div class="metrics">
+            <div class="metric">
+              <div class="label">Session Range</div>
+              <div class="value" id="rangeText">--</div>
+            </div>
+            <div class="metric">
+              <div class="label">Midpoint</div>
+              <div class="value" id="midpointText">--</div>
+            </div>
+            <div class="metric">
+              <div class="label">Distance to High</div>
+              <div class="value" id="distHighText">--</div>
+            </div>
+            <div class="metric">
+              <div class="label">Distance to Low</div>
+              <div class="value" id="distLowText">--</div>
+            </div>
+          </div>
+        </section>
+
+        <section class="card meter-card">
+          <div class="meter-title">
+            <div>
+              <div class="title" style="font-size:0.95rem">Range Position Meter</div>
+              <div class="small">Left = Discount · Right = Premium</div>
+            </div>
+            <div id="positionPct" class="badge">--%</div>
+          </div>
+          <div class="meter" aria-label="Range position meter">
+            <div id="needle" class="needle"></div>
+          </div>
+          <div class="meter-labels"><span>Discount</span><span>Mid</span><span>Premium</span></div>
+        </section>
+
+        <section class="card status-card">
+          <div class="status-row"><span class="key">Ticker</span><span class="val">SPY</span></div>
+          <div class="status-row"><span class="key">Interval</span><span class="val">1 minute</span></div>
+          <div class="status-row"><span class="key">Feed Mode</span><span class="val" id="feedMode">Demo (replace with API)</span></div>
+          <div class="status-row"><span class="key">Last Update</span><span class="val" id="lastUpdate">--</span></div>
+          <div class="status-row"><span class="key">Market</span><span class="val" id="marketStatus">--</span></div>
+          <div class="footer-note">
+            To go fully live, plug in a real-time data provider (Polygon, Twelve Data, Alpaca, or broker websocket) in the <code>fetchLatestBar()</code> section. The UI logic is already wired for premium/discount color + shake behavior.
+          </div>
+        </section>
+      </aside>
+    </main>
+  </div>
+
+  <!-- Pin a stable Lightweight Charts major version to avoid API changes breaking embeds -->
+  <script src="https://unpkg.com/lightweight-charts@4.2.0/dist/lightweight-charts.standalone.production.js"></script>
+  <script>
+    (function () {
+      'use strict';
+
+      const CONFIG = {
+        symbol: 'SPY',
+        intervalSec: 60,
+        demoMode: true,
+        premiumShakeThreshold: 0.94,
+        discountShakeThreshold: 0.06,
+        precision: 2,
+        timezone: 'America/New_York'
+      };
+
+      const el = {
+        chart: document.getElementById('chart'),
+        chartFallback: document.getElementById('chartFallback'),
+        currentPrice: document.getElementById('currentPrice'),
+        zoneBadge: document.getElementById('zoneBadge'),
+        rangeText: document.getElementById('rangeText'),
+        midpointText: document.getElementById('midpointText'),
+        distHighText: document.getElementById('distHighText'),
+        distLowText: document.getElementById('distLowText'),
+        positionPct: document.getElementById('positionPct'),
+        needle: document.getElementById('needle'),
+        priceBox: document.getElementById('priceBox'),
+        livePill: document.getElementById('livePill'),
+        marketStateText: document.getElementById('marketStateText'),
+        marketStatus: document.getElementById('marketStatus'),
+        lastUpdate: document.getElementById('lastUpdate'),
+        feedMode: document.getElementById('feedMode')
+      };
+
+      el.feedMode.textContent = CONFIG.demoMode ? 'Demo (replace with API)' : 'Live API';
+
+      function fmt(n) { return Number(n).toFixed(CONFIG.precision); }
+      function clamp(v, min, max) { return Math.min(max, Math.max(min, v)); }
+      function nowET() {
+        return new Date(new Date().toLocaleString('en-US', { timeZone: CONFIG.timezone }));
+      }
+      function isMarketOpen(dateET = nowET()) {
+        const day = dateET.getDay();
+        if (day === 0 || day === 6) return false;
+        const total = dateET.getHours() * 60 + dateET.getMinutes();
+        return total >= 570 && total < 960;
+      }
+      function setMarketStatus(open) {
+        el.marketStatus.textContent = open ? 'Open (RTH)' : 'Closed';
+        el.marketStateText.textContent = open ? 'Market open' : 'Market closed';
+        const led = el.livePill.querySelector('.live-led');
+        if (led) {
+          led.style.background = open ? 'var(--good)' : 'var(--warn)';
+          led.style.boxShadow = open ? '0 0 0 6px rgba(31,210,138,.10)' : '0 0 0 6px rgba(255,209,102,.12)';
+        }
+      }
+
+      // Pure logic helpers (easy to test)
+      function computeRangeState(currentPrice, sessionLow, sessionHigh) {
+        const range = sessionHigh - sessionLow;
+        const safeRange = range <= 0 ? 0.0001 : range;
+        const midpoint = sessionLow + range / 2;
+        const pos = clamp((currentPrice - sessionLow) / safeRange, 0, 1);
+        const inPremium = currentPrice >= midpoint;
+        const shouldShake = (inPremium && pos >= CONFIG.premiumShakeThreshold) || (!inPremium && pos <= CONFIG.discountShakeThreshold);
+        return { range, safeRange, midpoint, pos, posPct: pos * 100, inPremium, shouldShake };
+      }
+
+      // Runtime tests (non-blocking) to catch logic regressions early.
+      function runSelfTests() {
+        try {
+          const a = computeRangeState(110, 100, 120);
+          console.assert(a.inPremium === true, 'Test A failed: 110 in [100,120] should be premium (>= midpoint 110).');
+          const b = computeRangeState(100.5, 100, 120);
+          console.assert(b.inPremium === false, 'Test B failed: near low should be discount.');
+          const c = computeRangeState(119.6, 100, 120);
+          console.assert(c.shouldShake === true, 'Test C failed: near high should shake in premium.');
+          const d = computeRangeState(100.1, 100, 120);
+          console.assert(d.shouldShake === true, 'Test D failed: near low should shake in discount.');
+          const e = computeRangeState(110, 110, 110);
+          console.assert(Number.isFinite(e.posPct), 'Test E failed: zero-range should still yield finite position.');
+        } catch (err) {
+          console.warn('Self-tests failed to run:', err);
+        }
+      }
+      runSelfTests();
+
+      function showChartFallback(message) {
+        if (!el.chartFallback) return;
+        el.chartFallback.style.display = 'flex';
+        el.chartFallback.innerHTML = message;
+      }
+
+      function hideChartFallback() {
+        if (!el.chartFallback) return;
+        el.chartFallback.style.display = 'none';
+        el.chartFallback.textContent = '';
+      }
+
+      function createChartSafe(container) {
+        const lib = window.LightweightCharts;
+        if (!lib || typeof lib.createChart !== 'function') {
+          throw new Error('Lightweight Charts did not load. Check internet access or CSP settings.');
+        }
+        return lib.createChart(container, {
+          layout: {
+            background: { color: 'rgba(0,0,0,0)' },
+            textColor: 'rgba(234,242,255,0.92)'
+          },
+          grid: {
+            vertLines: { color: 'rgba(255,255,255,0.05)' },
+            horzLines: { color: 'rgba(255,255,255,0.05)' }
+          },
+          rightPriceScale: { borderColor: 'rgba(255,255,255,0.08)' },
+          timeScale: {
+            borderColor: 'rgba(255,255,255,0.08)',
+            timeVisible: true,
+            secondsVisible: false
+          },
+          crosshair: {
+            vertLine: { color: 'rgba(88,166,255,0.35)' },
+            horzLine: { color: 'rgba(88,166,255,0.35)' }
+          },
+          localization: {
+            priceFormatter: (p) => `$${Number(p).toFixed(CONFIG.precision)}`
+          },
+          autoSize: true
+        });
+      }
+
+      // Compatibility wrapper: supports v4 (addLineSeries) and v5 (addSeries(LineSeries,...))
+      function addLineSeriesCompat(chart, options) {
+        if (typeof chart.addLineSeries === 'function') {
+          return chart.addLineSeries(options);
+        }
+        if (typeof chart.addSeries === 'function' && window.LightweightCharts && window.LightweightCharts.LineSeries) {
+          return chart.addSeries(window.LightweightCharts.LineSeries, options);
+        }
+        throw new Error('Unsupported Lightweight Charts API: no line-series method found.');
+      }
+
+      let chart;
+      let priceSeries;
+      let midpointSeries;
+      let highBandSeries;
+      let lowBandSeries;
+      let resizeObserver;
+
+      let bars = [];
+      let sessionHigh = -Infinity;
+      let sessionLow = Infinity;
+      let initialized = false;
+
+      function initChart() {
+        chart = createChartSafe(el.chart);
+
+        priceSeries = addLineSeriesCompat(chart, {
+          color: '#8ec5ff',
+          lineWidth: 2,
+          crosshairMarkerVisible: true,
+          lastValueVisible: true,
+          priceLineVisible: true
+        });
+
+        midpointSeries = addLineSeriesCompat(chart, {
+          color: 'rgba(255, 209, 102, 0.75)',
+          lineWidth: 1,
+          lineStyle: 2,
+          lastValueVisible: false,
+          priceLineVisible: false
+        });
+
+        highBandSeries = addLineSeriesCompat(chart, {
+          color: 'rgba(255, 93, 120, 0.40)',
+          lineWidth: 1,
+          lineStyle: 1,
+          lastValueVisible: false,
+          priceLineVisible: false
+        });
+
+        lowBandSeries = addLineSeriesCompat(chart, {
+          color: 'rgba(31, 210, 138, 0.40)',
+          lineWidth: 1,
+          lineStyle: 1,
+          lastValueVisible: false,
+          priceLineVisible: false
+        });
+
+        hideChartFallback();
+
+        if ('ResizeObserver' in window) {
+          resizeObserver = new ResizeObserver(() => {
+            if (!chart) return;
+            chart.applyOptions({ width: el.chart.clientWidth, height: el.chart.clientHeight });
+          });
+          resizeObserver.observe(el.chart);
+        } else {
+          window.addEventListener('resize', () => {
+            if (!chart) return;
+            chart.applyOptions({ width: el.chart.clientWidth, height: el.chart.clientHeight });
+          });
+        }
+      }
+
+      function updateUI(currentPrice) {
+        if (!Number.isFinite(currentPrice) || !Number.isFinite(sessionHigh) || !Number.isFinite(sessionLow)) return;
+        const state = computeRangeState(currentPrice, sessionLow, sessionHigh);
+
+        el.currentPrice.textContent = fmt(currentPrice);
+        el.rangeText.textContent = `${fmt(sessionLow)} → ${fmt(sessionHigh)}`;
+        el.midpointText.textContent = fmt(state.midpoint);
+        el.distHighText.textContent = fmt(sessionHigh - currentPrice);
+        el.distLowText.textContent = fmt(currentPrice - sessionLow);
+        el.positionPct.textContent = `${state.posPct.toFixed(1)}%`;
+        el.needle.style.left = `${state.posPct}%`;
+
+        if (state.inPremium) {
+          el.zoneBadge.textContent = state.shouldShake ? 'Premium · Near Peak' : 'Premium';
+          el.zoneBadge.style.color = 'var(--bad)';
+          el.zoneBadge.style.borderColor = 'rgba(255,93,120,.35)';
+          el.zoneBadge.style.background = 'rgba(255,93,120,.08)';
+          el.currentPrice.classList.remove('value-good', 'value-neutral');
+          el.currentPrice.classList.add('value-bad');
+          el.priceBox.classList.remove('positive-glow', 'neutral-glow');
+          el.priceBox.classList.add('negative-glow');
+        } else {
+          el.zoneBadge.textContent = state.shouldShake ? 'Discount · Near Bottom' : 'Discount';
+          el.zoneBadge.style.color = 'var(--good)';
+          el.zoneBadge.style.borderColor = 'rgba(31,210,138,.35)';
+          el.zoneBadge.style.background = 'rgba(31,210,138,.08)';
+          el.currentPrice.classList.remove('value-bad', 'value-neutral');
+          el.currentPrice.classList.add('value-good');
+          el.priceBox.classList.remove('negative-glow', 'neutral-glow');
+          el.priceBox.classList.add('positive-glow');
+        }
+
+        el.currentPrice.classList.toggle('shake', state.shouldShake);
+      }
+
+      function updateBands() {
+        if (!bars.length || !midpointSeries || !highBandSeries || !lowBandSeries) return;
+        const range = sessionHigh - sessionLow;
+        const midpoint = sessionLow + range / 2;
+        const lastTime = bars[bars.length - 1].time;
+        const firstTime = bars[Math.max(0, bars.length - 240)].time;
+
+        midpointSeries.setData([{ time: firstTime, value: midpoint }, { time: lastTime, value: midpoint }]);
+        highBandSeries.setData([{ time: firstTime, value: sessionHigh }, { time: lastTime, value: sessionHigh }]);
+        lowBandSeries.setData([{ time: firstTime, value: sessionLow }, { time: lastTime, value: sessionLow }]);
+      }
+
+      function setLastUpdate(tsSec) {
+        const d = new Date(tsSec * 1000);
+        el.lastUpdate.textContent = d.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', second: '2-digit' });
+      }
+
+      function resetSessionIfNeeded(tsSec) {
+        const d = new Date(tsSec * 1000);
+        const etDateKey = d.toLocaleDateString('en-CA', { timeZone: CONFIG.timezone });
+        if (window.__sessionDateKey && window.__sessionDateKey !== etDateKey) {
+          bars = [];
+          sessionHigh = -Infinity;
+          sessionLow = Infinity;
+          if (priceSeries) priceSeries.setData([]);
+          if (midpointSeries) midpointSeries.setData([]);
+          if (highBandSeries) highBandSeries.setData([]);
+          if (lowBandSeries) lowBandSeries.setData([]);
+        }
+        window.__sessionDateKey = etDateKey;
+      }
+
+      async function fetchLatestBar() {
+        if (CONFIG.demoMode) {
+          const base = 600;
+          const t = Math.floor(Date.now() / 1000);
+          const minuteTs = t - (t % 60);
+          if (!window.__demoPrice) window.__demoPrice = base + (Math.random() * 2 - 1);
+          const elapsedMin = Math.floor((minuteTs % 86400) / 60);
+          const swing = Math.sin(elapsedMin / 8) * 0.45 + Math.sin(elapsedMin / 21) * 0.65;
+          const drift = (Math.random() - 0.5) * 0.22;
+          window.__demoPrice = Math.max(100, window.__demoPrice + drift * 0.25 + (swing * 0.015));
+          return { time: minuteTs, value: Number(window.__demoPrice.toFixed(2)) };
+        }
+
+        // Example wiring (replace with your provider):
+        // const API_KEY = 'YOUR_API_KEY';
+        // const url = `https://api.twelvedata.com/time_series?symbol=SPY&interval=1min&outputsize=1&apikey=${API_KEY}`;
+        // const res = await fetch(url);
+        // const json = await res.json();
+        // const bar = json.values?.[0];
+        // if (!bar) throw new Error('No data from provider');
+        // return { time: Math.floor(new Date(bar.datetime).getTime() / 1000), value: Number(bar.close) };
+
+        throw new Error('Live mode is enabled but fetchLatestBar() is not wired to an API.');
+      }
+
+      function ingestBar(bar) {
+        if (!priceSeries) return;
+        const { time, value } = bar;
+        if (!Number.isFinite(time) || !Number.isFinite(value)) return;
+
+        resetSessionIfNeeded(time);
+
+        const idx = bars.findIndex((b) => b.time === time);
+        if (idx >= 0) {
+          bars[idx].value = value;
+        } else {
+          bars.push({ time, value });
+          bars.sort((a, b) => a.time - b.time);
+          if (bars.length > 390) bars = bars.slice(-390);
+        }
+
+        sessionHigh = Math.max(...bars.map((b) => b.value));
+        sessionLow = Math.min(...bars.map((b) => b.value));
+
+        priceSeries.setData(bars);
+        updateBands();
+        updateUI(value);
+        setLastUpdate(time);
+
+        if (!initialized && chart) {
+          chart.timeScale().fitContent();
+          initialized = true;
+        }
+      }
+
+      async function pollLoop() {
+        try {
+          setMarketStatus(isMarketOpen());
+          if (CONFIG.demoMode || isMarketOpen()) {
+            const latest = await fetchLatestBar();
+            ingestBar(latest);
+          }
+        } catch (err) {
+          console.error(err);
+          el.zoneBadge.textContent = 'Feed error';
+          el.zoneBadge.style.color = 'var(--warn)';
+          el.zoneBadge.style.borderColor = 'rgba(255,209,102,.35)';
+          el.zoneBadge.style.background = 'rgba(255,209,102,.10)';
+        }
+      }
+
+      function boot() {
+        try {
+          initChart();
+        } catch (err) {
+          console.error(err);
+          showChartFallback(
+            'Chart failed to initialize.<br><br>' +
+            'This usually means the chart library was blocked or loaded with a different API version.<br>' +
+            'The widget will still update the price panel.\n'
+          );
+        }
+
+        pollLoop();
+        setInterval(pollLoop, 5000);
+      }
+
+      if (document.readyState === 'loading') {
+        document.addEventListener('DOMContentLoaded', boot, { once: true });
+      } else {
+        boot();
+      }
+    })();
+  </script>
+</body>
+</html>
 
